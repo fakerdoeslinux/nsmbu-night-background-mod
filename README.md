@@ -13,9 +13,8 @@ An SDCafiine mod and zero-dependency Python builder for **New Super Mario Bros. 
   - `ghost_night` — `e_Obake` / `m_Obake_Soto` / `lm_Obake_Soto`
   - `painted_night` — `e_Kumo_Yoru` / `m_Shadow` / `lm_Shadow`
   - `dark_night` — `e_Kurayami_C` / `m_Tika` / `lm_Tika`
-- **Safe binary patching** for arbitrary background name lengths (4 to 15+ characters):
-  - Updates `BAHS` (`.sharcfb`) and `AAHS` (`.sharc`) headers and length prefixes.
-  - Updates `FRES` (`.bfres`) internal `ResFile` string references **in-place** when shorter/equal, or by **appending at EOF** and updating self-relative pointers when longer — zero shifted texture or shader offsets!
+- **Zero-shift binary patching** for arbitrary background name lengths (4 to 15+ characters):
+  - Updates `BAHS` (`.sharcfb`), `AAHS` (`.sharc`), and `FRES` (`.bfres`) internal archive names **in-place with null padding** when shorter/equal, and leaves internal offsets untouched when longer — preserving exact GX2 shader alignment and preventing black screens on Wii U hardware.
   - Repacks valid big-endian Wii U `SARC` archives (`0x65` hash multiplier, `0x2000` `.bfres` alignment) and `Yaz0`-compresses them.
 
 ## Quick Start (SDCafiine on Aroma)
