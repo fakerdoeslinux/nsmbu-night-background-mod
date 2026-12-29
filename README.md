@@ -44,6 +44,26 @@ python3 build_night_mod.py \
 
 Then eject your SD card, launch *New Super Mario Bros. U* on your Wii U with Aroma/SDCafiine enabled, and select **NightBackgroundMod**.
 
+### Local build used for the SD card install (2026-12-29)
+
+A full pack was built and verified locally with a moon-and-stars night
+background template (`dv_KumoNi.szs`, from the locally installed
+*Cloudy Super Mario Bros. U 2* Cemu pack — used only as a local template,
+its files are **not** redistributed here; `*.szs` stays git-ignored) cloned
+into all 107 `dv_*.szs` slots, paired with the matching `dark_night`
+environment preset that template ships with. The built pack (107 `.szs` +
+107 `.envset`) was installed to
+`sd:/wiiu/sdcafiine/0005000010101d00/NightBackgroundMod/` (US digital title
+ID; lighting-only copies were also placed under the disc/EU/bundle title
+IDs). To reproduce it, supply any night `dv_*.szs` template you own:
+
+```bash
+python3 build_night_mod.py \
+  --bg /path/to/your/dv_KumoNi.szs \
+  --preset dark_night \
+  --out ./sdcafiine/0005000010101d00/NightBackgroundMod
+```
+
 ## Building Lighting-Only With Another Preset
 
 ```bash
