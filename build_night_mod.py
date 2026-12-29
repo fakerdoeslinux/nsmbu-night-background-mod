@@ -295,7 +295,15 @@ def pack_sarc(entries: Dict[str, bytes], hash_mult: int = 0x65) -> bytes:
 # ---------------------------------------------------------------------------
 
 def patch_sharcfb(data: bytes, old_name: str, new_name: str) -> bytes:
-    """Safely rename the archive string inside a Wii U BAHS (.sharcfb) file."""
+    """
+    Safely rename the archive string inside a Wii U BAHS (.sharcfb) file
+    WITHOUT ever shifting subsequent bytes or breaking GX2 shader alignment.
+
+    - If new_name fits inside the existing name buffer, it is written in place
+      and null-padded to the original length (preserving all offsets & alignment).
+    - If new_name is longer than the original slot, the binary is left unchanged
+      so zero shader offsets are shifted (the SARC filename is still renamed).
+    """
     if data[:4] != b"BAHS":
         return data
     old_len = struct.unpack("<I", data[0x14:0x18])[0]
@@ -303,13 +311,19 @@ def patch_sharcfb(data: bytes, old_name: str, new_name: str) -> bytes:
     if not cur.startswith(old_name.encode("ascii")):
         return data
     new_b = new_name.encode("ascii") + b"\x00"
-    out = bytearray(data[:0x14]) + struct.pack("<I", len(new_b)) + new_b + data[0x18 + old_len:]
-    struct.pack_into("<I", out, 0x08, len(out))
+    if len(new_b) > old_len:
+        return data
+    out = bytearray(data)
+    padded = new_b + (b"\x00" * (old_len - len(new_b)))
+    out[0x18:0x18 + old_len] = padded
     return bytes(out)
 
 
 def patch_sharc(data: bytes, old_name: str, new_name: str) -> bytes:
-    """Safely rename the archive string inside a Wii U AAHS (.sharc) file."""
+    """
+    Safely rename the archive string inside a Wii U AAHS (.sharc) file
+    WITHOUT ever shifting subsequent bytes or breaking alignment.
+    """
     if data[:4] != b"AAHS":
         return data
     old_len = struct.unpack("<I", data[0x10:0x14])[0]
@@ -317,8 +331,11 @@ def patch_sharc(data: bytes, old_name: str, new_name: str) -> bytes:
     if not cur.startswith(old_name.encode("ascii")):
         return data
     new_b = new_name.encode("ascii") + b"\x00"
-    out = bytearray(data[:0x10]) + struct.pack("<I", len(new_b)) + new_b + data[0x14 + old_len:]
-    struct.pack_into("<I", out, 0x08, len(out))
+    if len(new_b) > old_len:
+        return data
+    out = bytearray(data)
+    padded = new_b + (b"\x00" * (old_len - len(new_b)))
+    out[0x14:0x14 + old_len] = padded
     return bytes(out)
 
 
@@ -327,9 +344,11 @@ def patch_bfres(data: bytes, old_name: str, new_name: str) -> bytes:
     Safely rename the ResFile name inside a Wii U BFRES (.bfres) file without
     shifting any existing offsets, texture blocks, or shader references.
 
-    If new_name fits in the existing 4-byte aligned slot it is replaced in
-    place; otherwise it is appended to the end of the file (4-byte aligned)
-    and all self-relative 32-bit pointers targeting the old string are updated.
+    - If new_name fits in the existing slot it is replaced in place and
+      null-padded to the original length.
+    - If new_name is longer, the internal ResFile name is left intact so no
+      offsets or string pool bounds are altered (the SARC filename is still
+      renamed).
     """
     if data[:4] != b"FRES":
         return data
@@ -342,39 +361,15 @@ def patch_bfres(data: bytes, old_name: str, new_name: str) -> bytes:
     if data[old_str_off:old_str_off + len(old_b)] != old_b:
         return data
 
-    # Check if new_name fits cleanly inside the existing null-padded slot
     if len(new_b) <= len(old_b):
         out = bytearray(data)
         out[old_str_off - 1] = len(new_b)
         out[old_str_off:old_str_off + len(old_b)] = new_b + (b"\x00" * (len(old_b) - len(new_b)))
         return bytes(out)
 
-    # Otherwise append a properly formatted BFRES string entry at EOF
-    # (length uint32_be + utf8/ascii bytes + null + pad to 4 bytes)
-    out = bytearray(data)
-    pad_eof = (4 - (len(out) % 4)) % 4
-    if pad_eof:
-        out += b"\x00" * pad_eof
-    out += struct.pack(">I", len(new_b))
-    new_str_off = len(out)
-    out += new_b + b"\x00"
-    pad_end = (4 - (len(out) % 4)) % 4
-    if pad_end:
-        out += b"\x00" * pad_end
-
-    # Update every self-relative 32-bit pointer in the metadata header/structs
-    # (before the string pool end) that pointed directly to old_str_off.
-    str_pool_sz = struct.unpack(">I", data[0x18:0x1C])[0]
-    str_pool_off = 0x1C + struct.unpack(">I", data[0x1C:0x20])[0]
-    scan_end = min(len(data), str_pool_off)
-    for pos in range(0, scan_end - 4, 4):
-        rel = struct.unpack(">i", data[pos:pos + 4])[0]
-        if pos + rel == old_str_off:
-            struct.pack_into(">i", out, pos, new_str_off - pos)
-
-    # Update total BFRES file size at 0x0C
-    struct.pack_into(">I", out, 0x0C, len(out))
-    return bytes(out)
+    # Leave longer names unchanged internally so all BFRES offsets/string pool
+    # bounds remain 100% untouched.
+    return data
 
 
 def build_dv_szs(
